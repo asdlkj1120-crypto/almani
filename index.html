@@ -33,21 +33,87 @@ html,body{min-height:100%;}
 .hero{height:auto!important;aspect-ratio:1024/480;background-size:100% 100%!important;background-position:center!important;background-repeat:no-repeat!important;}
 /* 상단을 온전히 보여주되 작은 화면에서는 아래 공간을 조금 절약 */
 @media(max-height:780px){.card{padding-top:7px;padding-bottom:7px}.keypad{gap:5px;margin-top:7px}.keypad button{min-height:clamp(34px,5.9dvh,49px)}.bigbtn{padding:10px;margin-top:7px}.foot{margin-top:4px}}
+
+.keypad{grid-template-columns:repeat(4,minmax(0,1fr))}
+.keypad .quick{font-size:20px}
+.overlay{overflow:auto;justify-content:safe center;padding:16px}
+.overlay .ovnumber{margin:6px 0;font-size:clamp(30px,9vw,60px)}
+.overlay hr{margin:12px 0}.overlay button{margin:0;padding:10px 14px;font-size:15px}
+.bargain{display:flex;justify-content:center;flex-wrap:wrap;gap:8px;margin:14px 0}
+#phrase{font-size:clamp(24px,7vw,42px);font-weight:850;line-height:1.2;margin:0 0 12px}
+
+.overlay #listenBtn[hidden]{display:none}
+.overlay #voiceStatus{font-size:13px;margin:5px 0}
+.overlay #voiceStatus:empty{display:none}
 </style></head>
-<body><div class="app"><div class="hero"></div><main class="main"><div class="currencies"><div class="currency" id="from">🇻🇳 VND</div><button class="swap" onclick="swap()" aria-label="통화 전환">⇄</button><div class="currency" id="to">🇰🇷 KRW</div></div><section class="card input"><div class="label" id="inputLabel">베트남 돈</div><div class="number" id="inputNumber">0<span class="unit">₫</span></div></section><section class="card output"><div class="label" id="outputLabel">한국 원화</div><div class="rate-top"><div class="rate"><button onclick="editRate()" id="rateBtn">1,000₫ ≈ 56.7원 ✎</button></div></div><div class="number" id="outputNumber">0<span class="unit">원</span></div><div class="rate-note" id="rateNote">환율 확인 중…</div></section><div class="keypad"><button onclick="press('1')">1</button><button onclick="press('2')">2</button><button onclick="press('3')">3</button><button onclick="press('4')">4</button><button onclick="press('5')">5</button><button onclick="press('6')">6</button><button onclick="press('7')">7</button><button onclick="press('8')">8</button><button onclick="press('9')">9</button><button class="clear" onclick="clearInput()">C</button><button onclick="press('0')">0</button><button class="del" onclick="erase()">⌫</button></div><button class="bigbtn" id="bigBtn" onclick="showBig()">⛶ 크게 보여주기</button><div class="foot">ALMANI · 여행 중 간편 환율 계산</div><div class="ad-space" aria-hidden="true"></div></main></div><div class="overlay" id="overlay"><div class="ovlabel" id="ovFromLabel"></div><div class="ovnumber" id="ovFrom"></div><hr><div class="ovlabel" id="ovToLabel"></div><div class="ovnumber" id="ovTo"></div><button onclick="closeBig()" id="backBtn">돌아가기</button></div>
+<body><div class="app"><div class="hero"></div><main class="main"><div class="currencies"><div class="currency" id="from">🇻🇳 VND</div><button class="swap" onclick="swap()" aria-label="통화 전환">⇄</button><div class="currency" id="to">🇰🇷 KRW</div></div><section class="card input"><div class="label" id="inputLabel">베트남 돈</div><div class="number" id="inputNumber">0<span class="unit">₫</span></div></section><section class="card output"><div class="label" id="outputLabel">한국 원화</div><div class="rate-top"><div class="rate"><button onclick="editRate()" id="rateBtn">1,000₫ ≈ 56.7원 ✎</button></div></div><div class="number" id="outputNumber">0<span class="unit">원</span></div><div class="rate-note" id="rateNote">환율 확인 중…</div></section><div class="keypad"><button onclick="press('1')">1</button><button onclick="press('2')">2</button><button onclick="press('3')">3</button><button class="clear" onclick="clearInput()">C</button><button onclick="press('4')">4</button><button onclick="press('5')">5</button><button onclick="press('6')">6</button><button class="del" onclick="erase()">⌫</button><button onclick="press('7')">7</button><button onclick="press('8')">8</button><button onclick="press('9')">9</button><button class="quick" onclick="press('000')">000</button><button class="quick" onclick="press('00')">00</button><button onclick="press('0')">0</button></div><button class="bigbtn" id="bigBtn" onclick="showBig()">⛶ 크게 보여주기</button><div class="foot">ALMANI · 여행 중 간편 환율 계산</div><div class="ad-space" aria-hidden="true"></div></main></div><div class="overlay" id="overlay"><div class="ovlabel" id="ovFromLabel"></div><div class="ovnumber" id="ovFrom"></div><hr><div class="ovlabel" id="ovToLabel"></div><div class="ovnumber" id="ovTo"></div>
+<div class="bargain" aria-label="베트남어 흥정">
+<button onclick="showPhrase('discount')">조금 깎아주세요</button>
+<button onclick="showPhrase('offer')">이 가격 어때요?</button>
+<button onclick="showPhrase('accept')">이 가격에 살게요</button>
+</div>
+<p id="phrase" lang="vi" aria-live="polite" hidden></p>
+<button type="button" id="listenBtn" onclick="speakPhrase()" hidden>🔊 베트남어로 듣기</button>
+<p id="voiceStatus" role="status"></p>
+<button onclick="closeBig()" id="backBtn">돌아가기</button></div>
 <script>
 let amount='0',reverse=false,vi=false;
-const savedRate=Number(localStorage.getItem('almani_live_rate'));
+let savedRate=Number(localStorage.getItem('almani_live_rate'));
 let rate=savedRate>0?savedRate:0.0567;
 let rateDate=localStorage.getItem('almani_rate_date')||'';
-let rateStatus=savedRate>0?'cached':'fallback';
+let rateStatus='loading';
 let manualRate=Number(localStorage.getItem('almani_manual_rate'))||0;
 if(manualRate>0){rate=manualRate;rateStatus='manual';}
 
 const $=id=>document.getElementById(id);
 const fmt=n=>Math.round(n).toLocaleString('ko-KR');
-function render(){const n=Number(amount),converted=reverse?n/rate:n*rate,fu=reverse?'원':'₫',tu=reverse?'₫':'원';$('from').textContent=reverse?'🇰🇷 KRW':'🇻🇳 VND';$('to').textContent=reverse?'🇻🇳 VND':'🇰🇷 KRW';$('inputLabel').textContent=reverse?(vi?'Tiền Hàn Quốc':'한국 원화'):(vi?'Tiền Việt Nam':'베트남 돈');$('outputLabel').textContent=reverse?(vi?'Tiền Việt Nam':'베트남 돈'):(vi?'Tiền Hàn Quốc':'한국 원화');$('inputNumber').innerHTML=fmt(n)+'<span class="unit">'+fu+'</span>';$('outputNumber').innerHTML=fmt(converted)+'<span class="unit">'+tu+'</span>';$('rateBtn').textContent='1,000₫ ≈ '+(rate*1000).toLocaleString('ko-KR',{maximumFractionDigits:3})+'원 ✎';$('rateNote').textContent=rateStatus==='live'?(vi?'Tỷ giá '+rateDate+' · tự động':'기준 '+rateDate+' · 자동 업데이트'):rateStatus==='cached'?(vi?'Tỷ giá đã lưu · ngoại tuyến':'저장된 환율 · 오프라인'):rateStatus==='manual'?(vi?'Tỷ giá nhập thủ công':'직접 설정한 환율'):(vi?'Tỷ giá tham khảo · kiểm tra lại':'임시 참고 환율 · 확인 필요');$('bigBtn').textContent=vi?'⛶ Hiển thị lớn':'⛶ 크게 보여주기';$('backBtn').textContent=vi?'Quay lại':'돌아가기';$('ovFromLabel').textContent=reverse?'🇰🇷 KRW':'🇻🇳 VND';$('ovToLabel').textContent=reverse?'🇻🇳 VND':'🇰🇷 KRW';$('ovFrom').textContent=fmt(n)+' '+fu;$('ovTo').textContent=fmt(converted)+' '+tu;}
-function press(d){if(amount.length>=12)return;amount=amount==='0'?d:amount+d;render()}function clearInput(){amount='0';render()}function erase(){amount=amount.slice(0,-1)||'0';render()}function swap(){reverse=!reverse;amount='0';render()}function toggleLang(){vi=!vi;render()}function showBig(){$('overlay').classList.add('on');render()}function closeBig(){$('overlay').classList.remove('on')}function editRate(){
+function render(){const n=Number(amount),converted=reverse?n/rate:n*rate,fu=reverse?'원':'₫',tu=reverse?'₫':'원';$('from').textContent=reverse?'🇰🇷 KRW':'🇻🇳 VND';$('to').textContent=reverse?'🇻🇳 VND':'🇰🇷 KRW';$('inputLabel').textContent=reverse?(vi?'Tiền Hàn Quốc':'한국 원화'):(vi?'Tiền Việt Nam':'베트남 돈');$('outputLabel').textContent=reverse?(vi?'Tiền Việt Nam':'베트남 돈'):(vi?'Tiền Hàn Quốc':'한국 원화');$('inputNumber').innerHTML=fmt(n)+'<span class="unit">'+fu+'</span>';$('outputNumber').innerHTML=fmt(converted)+'<span class="unit">'+tu+'</span>';$('rateBtn').textContent='1,000₫ ≈ '+(rate*1000).toLocaleString('ko-KR',{maximumFractionDigits:3})+'원 ✎';$('rateNote').textContent=rateStatus==='loading'?(vi?'Đang tải tỷ giá…':'환율 불러오는 중…')+(savedRate>0?' · 저장 환율 적용':' · 임시 환율 적용'):rateStatus==='live'?(vi?'Tỷ giá '+rateDate+' · tự động':'기준 '+rateDate+' · 자동 업데이트'):rateStatus==='cached'?(vi?'Tỷ giá đã lưu · ngoại tuyến':'저장된 환율 · 오프라인'):rateStatus==='manual'?(vi?'Tỷ giá nhập thủ công':'직접 설정한 환율'):(vi?'Tỷ giá tham khảo · kiểm tra lại':'임시 참고 환율 · 확인 필요');$('bigBtn').textContent=vi?'⛶ Hiển thị lớn':'⛶ 크게 보여주기';$('backBtn').textContent=vi?'Quay lại':'돌아가기';$('ovFromLabel').textContent=reverse?'🇰🇷 KRW':'🇻🇳 VND';$('ovToLabel').textContent=reverse?'🇻🇳 VND':'🇰🇷 KRW';$('ovFrom').textContent=fmt(n)+' '+fu;$('ovTo').textContent=fmt(converted)+' '+tu;}
+function press(d){const next=(amount==='0'?d:amount+d).replace(/^0+(?=\d)/,'');if(next.length>12)return;amount=next;render()}function clearInput(){amount='0';render()}function erase(){amount=amount.slice(0,-1)||'0';render()}function swap(){const converted=reverse?Number(amount)/rate:Number(amount)*rate;reverse=!reverse;amount=String(Math.round(converted));render()}function toggleLang(){vi=!vi;render()}function stopPhrase(){
+  if(window.speechSynthesis)window.speechSynthesis.cancel();
+  $('voiceStatus').textContent='';
+}
+function speakPhrase(){
+  const speech=window.speechSynthesis;
+  const status=$('voiceStatus');
+  if(!speech||!window.SpeechSynthesisUtterance){
+    status.textContent='이 브라우저에서는 음성 재생을 지원하지 않아요.';
+    return;
+  }
+  const voice=speech.getVoices().find(item=>/^vi(?:[-_]|$)/i.test(item.lang));
+  if(!voice){
+    status.textContent='베트남어 음성을 찾을 수 없어요. 기기에 베트남어 음성을 추가해 주세요.';
+    return;
+  }
+  stopPhrase();
+  const text=$('phrase').textContent.replace(/(?<=\d),(?=\d{3}\b)/g,'');
+  const utterance=new window.SpeechSynthesisUtterance(text);
+  utterance.lang='vi-VN';
+  utterance.voice=voice;
+  utterance.rate=0.9;
+  utterance.onerror=event=>{
+    if(event.error!=='canceled'&&event.error!=='interrupted'){
+      status.textContent='음성을 재생하지 못했어요. 다시 눌러 주세요.';
+    }
+  };
+  speech.speak(utterance);
+}
+function showPhrase(kind){
+  stopPhrase();
+  const price=Math.round(reverse?Number(amount)/rate:Number(amount));
+  const money=price>0?fmt(price)+' đồng':'Giá này';
+  const phrases={
+    discount:'Bớt cho tôi một chút được không ạ?',
+    offer:money+' được không ạ?',
+    accept:price>0?'Tôi mua với giá '+money+' nhé.':'Tôi mua với giá này nhé.'
+  };
+  $('phrase').textContent=phrases[kind];
+  $('phrase').hidden=false;
+  $('listenBtn').hidden=false;
+}
+function showBig(){
+  $('phrase').hidden=true;
+  $('listenBtn').hidden=true;
+$('overlay').classList.add('on');render()}function closeBig(){stopPhrase();$('overlay').classList.remove('on')}function editRate(){
  const v=prompt('1,000동당 원화 금액을 입력하세요.\n자동 환율로 되돌리려면 "자동"을 입력하세요.',String((rate*1000).toFixed(3)));
  if(v===null)return;
  if(v.trim()==='자동'){
@@ -60,6 +126,7 @@ function press(d){if(amount.length>=12)return;amount=amount==='0'?d:amount+d;ren
  localStorage.setItem('almani_manual_rate',String(rate));render();
 }
 async function loadRate(){
+ if(!manualRate){rateStatus='loading';render();}
  try{
   const controller=new AbortController();
   const timer=setTimeout(()=>controller.abort(),8000);
@@ -68,12 +135,13 @@ async function loadRate(){
   if(!response.ok)throw Error('HTTP '+response.status);
   const data=await response.json();
   if(data.base!=='VND'||data.quote!=='KRW'||!(Number(data.rate)>0)||!/^\d{4}-\d{2}-\d{2}$/.test(data.date))throw Error('invalid rate');
-  localStorage.setItem('almani_live_rate',String(data.rate));
+  savedRate=Number(data.rate);
+  localStorage.setItem('almani_live_rate',String(savedRate));
   localStorage.setItem('almani_rate_date',data.date);
   rateDate=data.date;
   if(!manualRate){rate=Number(data.rate);rateStatus='live';}
  }catch(e){
-  if(!manualRate){rateStatus=savedRate>0?'cached':'fallback';}
+  if(!manualRate){rate=savedRate>0?savedRate:0.0567;rateStatus=savedRate>0?'cached':'fallback';}
  }finally{render();}
 }
 
